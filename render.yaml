@@ -1,0 +1,73 @@
+# WorkFlowHub Render Blueprint — apply only after Sudip and Pawan's changes are in main.
+# Automatic Git-based deployment is disabled: GitHub Actions triggers deploy hooks after CI passes.
+databases:
+  - name: workflowhub-postgres
+    databaseName: workflowhub
+    user: workflowhub
+    plan: free
+    region: singapore
+
+services:
+  - type: web
+    name: workflowhub-api
+    runtime: python
+    plan: free
+    region: singapore
+    repo: https://github.com/pawanpathak07/workflowhub-SOFT806-Group
+    branch: main
+    rootDir: backend
+    autoDeployTrigger: off
+    healthCheckPath: /api/health/
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    # Free Render web services do not support preDeployCommand. Keep migrations at startup.
+    startCommand: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DJANGO_DEBUG
+        value: 'False'
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: workflowhub-postgres
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: workflowhub-postgres
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: workflowhub-postgres
+          property: password
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: workflowhub-postgres
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: workflowhub-postgres
+          property: port
+      - key: DJANGO_ALLOWED_HOSTS
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+
+  - type: web
+    name: workflowhub-frontend
+    runtime: static
+    repo: https://github.com/pawanpathak07/workflowhub-SOFT806-Group
+    branch: main
+    rootDir: frontend
+    autoDeployTrigger: off
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false
